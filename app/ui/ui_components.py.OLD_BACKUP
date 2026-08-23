@@ -1,0 +1,121 @@
+"""Reusable Streamlit UI widgets and status indicators."""
+from __future__ import annotations
+
+import streamlit as st
+
+STATUS_ICONS = {
+    "PASS": "✅ PASS",
+    "FAIL": "❌ FAIL",
+    "WARNING": "⚠️ WARNING",
+    "PENDING": "⏳ PENDING",
+    "IN_PROGRESS": "⏳ IN PROGRESS",
+}
+
+
+def status_badge(label: str, status: str) -> None:
+    st.markdown(f"**{label}:** {STATUS_ICONS.get(status, status)}")
+
+
+def agent_status_panel(
+    designer_ok: bool, verifier_ok: bool, mock_mode: bool
+) -> None:
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.metric(
+            "Designer (Groq / Llama 3.3 70B)",
+            "Ready" if designer_ok else "No key",
+        )
+    with c2:
+        st.metric(
+            "Verifier (Gemini 1.5 Flash)",
+            "Ready" if verifier_ok else "No key",
+        )
+    with c3:
+        st.metric("Mode", "MOCK" if mock_mode else "LIVE")
+
+
+def tool_availability_panel(tools: dict[str, bool]) -> None:
+    cols = st.columns(len(tools))
+    for col, (name, available) in zip(cols, tools.items()):
+        with col:
+            st.metric(name, "Found" if available else "Missing")
+
+
+def render_attempt(record, index: int, run_id: str = "") -> None:
+    """Render one attempt's expandable section.
+
+    run_id is appended to widget keys to avoid duplicate-ID errors when
+    multiple pipeline runs exist in the same Streamlit session.
+    """
+    suffix = f"{run_id}_{index}"
+    with st.expander(
+        f"Attempt {record.attempt_number} — {record.final_status}"
+    ):
+        status_badge("Lint", record.lint_status)
+        status_badge("Compile", record.compile_status)
+        status_badge("Simulation", record.simulation_status)
+        status_badge("Synthesis", record.yosys_status)
+        if record.error_category:
+            st.error(f"Error category: {record.error_category}")
+
+        st.subheader("Designer output (Agent A — Groq / Llama 3.3 70B)")
+        st.code(record.sanitized_verilog or "(none)", language="verilog")
+
+        st.subheader("Verifier output (Agent B — Gemini 1.5 Flash)")
+        st.code(record.sanitized_testbench or "(none)", language="python")
+
+        # Tabs replace nested expanders (Streamlit forbids nesting expanders).
+        st.subheader("Tool logs")
+        log_tabs = st.tabs(["Lint", "Compile", "Simulation", "Yosys", "Repair prompt"])
+        with log_tabs[0]:
+            st.text(record.lint_output or "(none)")
+        with log_tabs[1]:
+            st.text(record.compile_output or "(none)")
+        with log_tabs[2]:
+            st.text(record.simulation_output or "(none)")
+        with log_tabs[3]:
+            st.text(record.yosys_output or "(none)")
+        with log_tabs[4]:
+            st.text(record.repair_prompt or "(none)")
+
+        st.subheader("Downloads")
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            st.download_button(
+                "design.v",
+                record.sanitized_verilog or "",
+                file_name=f"attempt_{index}_design.v",
+                key=f"dl_v_{suffix}",
+            )
+            st.download_button(
+                "compile log",
+                record.compile_output or "",
+                file_name=f"attempt_{index}_compile.log",
+                key=f"dl_compile_{suffix}",
+            )
+        with c2:
+            st.download_button(
+                "test_design.py",
+                record.sanitized_testbench or "",
+                file_name=f"attempt_{index}_test_design.py",
+                key=f"dl_tb_{suffix}",
+            )
+            st.download_button(
+                "simulation log",
+                record.simulation_output or "",
+                file_name=f"attempt_{index}_sim.log",
+                key=f"dl_sim_{suffix}",
+            )
+        with c3:
+            st.download_button(
+                "lint log",
+                record.lint_output or "",
+                file_name=f"attempt_{index}_lint.log",
+                key=f"dl_lint_{suffix}",
+            )
+            st.download_button(
+                "yosys log",
+                record.yosys_output or "",
+                file_name=f"attempt_{index}_yosys.log",
+                key=f"dl_yosys_{suffix}",
+            )

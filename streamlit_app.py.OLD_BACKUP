@@ -1,0 +1,130 @@
+"""Streamlit entrypoint: adversarial Designer/Verifier Verilog pipeline."""
+from __future__ import annotations
+
+import os
+import uuid
+
+import streamlit as st
+from dotenv import load_dotenv
+
+from app.orchestrator import Orchestrator
+from app.tools.subprocess_safe import tool_available
+from app.ui.ui_components import (
+    agent_status_panel,
+    tool_availability_panel,
+    render_attempt,
+    status_badge,
+)
+
+load_dotenv()
+
+st.set_page_config(page_title="Adversarial Verilog Pipeline", layout="wide")
+
+# --- Session state initialisation ---
+for key, default in [
+    ("run_dir", None),
+    ("pipeline_result", None),
+    ("running", False),
+    ("last_status", None),
+    ("run_id", ""),
+]:
+    if key not in st.session_state:
+        st.session_state[key] = default
+
+st.title("Adversarial Two-Agent Verilog Design & Verification Pipeline")
+st.caption(
+    "Designer (Groq / Llama 3.3 70B) proposes RTL. "
+    "Verifier (Gemini 1.5 Flash) independently writes a Cocotb testbench "
+    "from the same spec — without seeing the Designer's code. "
+    "Independent testbench generation reduces shared-model bias but does "
+    "not guarantee correctness."
+)
+
+mock_mode = os.environ.get("MOCK_MODE", "false").lower() == "true"
+with st.sidebar:
+    st.header("Configuration")
+    mock_mode = st.checkbox(
+        "Mock mode (offline, no API calls)", value=mock_mode
+    )
+    max_attempts = st.slider("Max self-correction attempts", 3, 5, 3)
+    enable_vcd = st.checkbox("Enable waveform tracing (VCD)", value=False)
+    if enable_vcd:
+        st.warning(
+            "VCDs are stored in the run directory and can grow quickly. "
+            "A duration/size cap is enforced; old files are cleaned up "
+            "between runs."
+        )
+    enable_synth = st.checkbox("Run Yosys synthesis estimate", value=True)
+
+    st.subheader("Tool availability")
+    tool_availability_panel(
+        {
+            "iverilog": tool_available("iverilog"),
+            "verilator": tool_available("verilator"),
+            "yosys": tool_available("yosys"),
+            "make": tool_available("make"),
+        }
+    )
+
+    st.subheader("Agent status")
+    agent_status_panel(
+        designer_ok=bool(os.environ.get("GROQ_API_KEY")) or mock_mode,
+        verifier_ok=bool(os.environ.get("GEMINI_API_KEY")) or mock_mode,
+        mock_mode=mock_mode,
+    )
+
+spec = st.text_area(
+    "Hardware specification (natural language)",
+    height=150,
+    placeholder="e.g. A 2-input AND gate with inputs a, b and output y.",
+)
+
+run_clicked = st.button(
+    "Run Pipeline", type="primary", disabled=st.session_state.running
+)
+
+if run_clicked and spec.strip():
+    st.session_state.running = True
+    run_id = uuid.uuid4().hex[:8]
+    st.session_state.run_id = run_id
+    run_dir = os.path.join("/tmp/verilog_pipeline_runs", run_id)
+    st.session_state.run_dir = run_dir
+
+    orchestrator = Orchestrator(
+        run_dir=run_dir,
+        mock_mode=mock_mode,
+        max_attempts=max_attempts,
+        enable_vcd=enable_vcd,
+        enable_synthesis=enable_synth,
+    )
+    with st.spinner("Running adversarial pipeline..."):
+        result = orchestrator.run(spec)
+    st.session_state.pipeline_result = result
+    st.session_state.last_status = result.final_status
+    st.session_state.running = False
+
+result = st.session_state.pipeline_result
+if result is not None:
+    status_badge("Final pipeline status", result.final_status)
+    st.subheader("Attempts")
+    for i, record in enumerate(result.attempts, start=1):
+        # Pass run_id so widget keys are unique across multiple pipeline runs.
+        render_attempt(record, i, run_id=st.session_state.run_id)
+
+    if os.path.exists(result.audit_json_path):
+        with open(result.audit_json_path) as f:
+            audit_json = f.read()
+        st.download_button(
+            "Download complete audit report (JSON)",
+            audit_json,
+            file_name="audit_report.json",
+            mime="application/json",
+            key=f"dl_audit_{st.session_state.run_id}",
+        )
+
+st.divider()
+st.caption(
+    "Simulation correctness is not the same as silicon correctness. "
+    "Yosys stats are resource estimates only, not sign-off timing. "
+    "See README for full limitations and the OpenSTA extension blueprint."
+)

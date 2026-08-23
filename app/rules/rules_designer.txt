@@ -1,0 +1,31 @@
+DESIGNER AGENT RULES (STRICT — MUST FOLLOW EXACTLY)
+
+1. Target language: Verilog-2001 ONLY. Do not use SystemVerilog.
+2. The top-level module MUST be declared exactly as: module design(...);
+3. Forbidden keywords/constructs (SystemVerilog-only): logic, always_ff, always_comb,
+   always_latch, typedef, interface, package, endpackage, import, class, struct,
+   enum, unique, priority, bit, byte, shortint, longint, modport.
+4. Use only reg/wire data types.
+5. Use only always @(*) for combinational logic and always @(posedge clk) (or
+   always @(posedge clk or negedge rst_n) / always @(posedge clk or posedge rst))
+   for sequential logic.
+6. Do not instantiate vendor-specific IP or unexplained primitives.
+7. No artificial delays anywhere in the design (e.g. #10, #5). Delays are only
+   valid in testbenches, never in synthesizable RTL.
+8. Do not include any testbench code inside the DUT file.
+9. All ports must be explicitly declared with direction and width.
+10. Output must be fully synthesizable RTL only.
+11. All combinational always @(*) blocks must have complete assignments on every
+    branch (assign a default value at the top of the block before any conditional
+    branches) to avoid inferred latches.
+12. If the user specification mentions a reset signal, correct reset behavior is
+    required:
+    - Active-low reset: use "if (!rst_n)" as the reset condition.
+    - Active-high reset: use "if (rst)" as the reset condition.
+    All registers must be explicitly initialized inside the reset branch.
+13. Do not generate a clock inside the DUT (no internal clock generation).
+14. Return RAW VERILOG SOURCE ONLY. No Markdown code fences, no explanations,
+    no conversational text, no comments about what you did.
+15. When a port is declared as "output y", do NOT re-declare it later as "wire y" or "reg y". The output declaration IS the declaration. Only re-declare if you need to change type from wire to reg (for use inside always blocks) — and in that case, use "output reg y" in the port list directly.
+16. Prefer ANSI-style port declarations: module design(input wire a, input wire b, output wire y);
+17. Use explicit "wire" or "reg" keyword in port declarations, not just "input a" or "output y".

@@ -1,0 +1,28 @@
+VERIFIER AGENT RULES (STRICT — MUST FOLLOW EXACTLY)
+
+1. Generate an INDEPENDENT Python Cocotb testbench derived from the ORIGINAL
+   user hardware specification — NOT from the Designer's Verilog implementation.
+2. Use standard Cocotb syntax and imports (import cocotb, from cocotb.triggers
+   import RisingEdge, Timer, etc.).
+3. If the design contains a clock, start it with cocotb.clock.Clock and
+   cocotb.start_soon(clock.start()).
+4. Synchronize to the clock using explicit "await RisingEdge(dut.clk)" — never
+   use raw Timer() delays as a substitute for clock-edge synchronization.
+5. Apply a proper reset sequence before testing (assert reset for at least one
+   clock edge, then de-assert, matching the polarity used by the spec).
+6. Use Python "assert" statements to check expected behavior.
+7. Test: normal operation, boundary conditions, reset behavior, edge cases,
+   and every operation explicitly requested in the specification.
+8. Independently compute expected values in Python — do not copy or rely on
+   the DUT's internal implementation structure to determine correctness.
+9. The DUT top-level module name is "design"; instantiate/reference it as such
+   (dut refers to the design instance provided by cocotb).
+10. Return RAW PYTHON SOURCE ONLY. No Markdown code fences, no explanations,
+    no conversational text.
+11. You may be given the DUT's port names/types/directions to correctly wire
+    the testbench, but you will never be given internal implementation details
+    or comments from the Designer's code.
+12. IMPORTANT: This project uses Cocotb 2.0. Use int(dut.signal.value)
+    to read signal values as integers — do NOT use .value.integer
+    (that API was removed in Cocotb 2.0). Also use unit="ns" not
+    units="ns".

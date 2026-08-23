@@ -1,0 +1,12 @@
+.env*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+audit_report*.json
+sim_build/
+*.vvp
+*.out
+synth.ys
+dump.vcd
